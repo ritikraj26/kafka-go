@@ -1,0 +1,98 @@
+BROKER DEMO COMMANDS
+
+SETUP
+The project requires Go 1.26.0.
+
+cd /Users/ritiraj/Desktop/etc/kafka-go
+
+ENVIRONMENT CHECK
+Check the Go executable and availability of ports 19092-19094.
+
+./demo.sh check
+
+BROKER DEMO
+Build current source and run the automatic three-broker demo.
+
+./demo.sh demo
+
+Initial scenario:
+- Topic orders, partition P0, replication factor 3.
+- Produce and Fetch requests use real TCP connections.
+- Two initial records receive offsets 0 and 1.
+- Expected replica positions: B1 LEO=2, B2 LEO=2, B3 LEO=2, HW=2.
+- HW=2 makes records through offset 1 readable.
+- Each broker has a separate partition-log directory.
+
+The automatic demo also runs consumer-group coordination and listener failover.
+The runner prints the location of its retained output transcript.
+
+RECOVERY
+
+./demo.sh recovery
+
+Checks:
+- Separate write/read subprocesses recover topic identity, three records and LEO=3.
+- A TCP integration test produces records, reloads the metadata manager and
+  fetches the same records. This second test stays within one test process.
+
+REPLICATION
+
+./demo.sh replication
+
+Checks:
+- Real TCP Fetch and local follower persistence.
+- Follower LEO advances after persistence. A subsequent Fetch advances HW.
+- Failed local persistence keeps LEO/HW unchanged and blocks further replica writes.
+
+STORAGE
+Segment rolling, offset lookup, directory-Sync failure, index-write failure
+and recovery that preserves damaged logs.
+
+./demo.sh storage
+
+ACKNOWLEDGEMENTS
+Minimum ISR, current-ISR acknowledgement waits, ISR changes, retained records
+after timeouts and failed follower writes during acknowledgement.
+
+./demo.sh acks
+
+FOCUSED TEST COLLECTION
+Run recovery, replication, storage and acknowledgement tests.
+This is a selected collection, not the complete repository test suite.
+-count=1 forces fresh execution instead of returning cached results.
+
+./demo.sh tests
+
+SEQUENTIAL FLOW
+Run demo, recovery and replication, with a pause between commands.
+The automatic demo's internal stages run without pauses.
+
+./demo.sh flow
+
+HELP
+
+./demo.sh help
+
+ALTERNATE GO EXECUTABLE
+
+GO_BIN=/path/to/go ./demo.sh check
+
+RUNTIME DETAILS
+- Public demo ports: 19092, 19093 and 19094.
+- All three broker identities run inside one Go process.
+- Broker-data directories are temporary and deleted by the demo on exit.
+- File names and sizes appear in the output. The runner retains a separate
+  transcript and fresh binary in the printed temporary directory.
+- Demo intervals: follower 100ms, ISR check 500ms, controller check 1s.
+- Normal application intervals: follower 100ms, ISR check 1s, controller check 2s.
+- Failover stops a broker's listeners inside the shared process.
+- Recovery, segment rolling and index failure checks run separately through
+  their test commands. These tests do not simulate physical power loss.
+- run.sh invokes the seed tool against default logs. demo.sh does not seed data.
+
+SOURCE FUNCTIONS
+- internal/metadata/topic.go: appendRecords, writeRecords, AdvanceHighWatermark
+- internal/metadata/index.go: indexPosition, safeIndexPosition
+- internal/metadata/loader.go: recoverLog, recoverSegment
+- internal/metadata/fetch.go: PlanFetch, AppendFetchedRecordsContext
+- internal/metadata/produce.go: ProduceRecordsContext, ReplaceISR
